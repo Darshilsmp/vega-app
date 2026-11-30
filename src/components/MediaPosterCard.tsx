@@ -69,7 +69,9 @@ interface MediaPosterCardProps {
   onPress: () => void;
   onLongPress?: () => void;
   onTouchRelease?: () => void;
+  expandOnFocusTV?: boolean;
   onFocus?: () => void;
+  onBlur?: () => void;
   onLayout?: (event: any) => void;
 }
 
@@ -114,7 +116,9 @@ const MediaPosterCardBase = React.forwardRef<View, MediaPosterCardProps>(
       onPress,
       onLongPress,
       onTouchRelease,
+      expandOnFocusTV = true,
       onFocus,
+      onBlur,
       onLayout,
     },
     ref,
@@ -138,9 +142,14 @@ const MediaPosterCardBase = React.forwardRef<View, MediaPosterCardProps>(
     const [isFocused, setIsFocused] = React.useState(false);
     const activeAspectRatio = parseAspectRatio(aspectRatio, 2 / 3);
     const activeBorderRadius =
-      typeof borderRadius === 'number' && borderRadius >= 0 ? borderRadius : 18;
+      typeof borderRadius === 'number' && borderRadius >= 0
+        ? borderRadius
+        : isTV
+          ? 8
+          : 18;
     const activeTag = cornerTag || tag;
-    const focusBorderColor = useTVFocusBorderColor();
+    const tvFocusBorderColor = useTVFocusBorderColor();
+    const focusBorderColor = isTV ? '#FFFFFF' : tvFocusBorderColor;
 
     React.useEffect(() => {
       if (!isNavFocused && isFocused) {
@@ -182,12 +191,15 @@ const MediaPosterCardBase = React.forwardRef<View, MediaPosterCardProps>(
       isTV && isFocused && isCurrentlyFocusable,
     );
 
+    const tvExpanded = isTV && expandOnFocusTV && isFocused;
+    const cardDisplayWidth = tvExpanded ? Math.max(width, 300) : width;
+
     return (
       <Animated.View
         onTouchEnd={onTouchRelease}
         onTouchCancel={onTouchRelease}
         style={{
-          width,
+          width: cardDisplayWidth,
           paddingVertical: 6,
           overflow: 'visible',
           zIndex: isFocused ? 999 : 1,
@@ -212,6 +224,7 @@ const MediaPosterCardBase = React.forwardRef<View, MediaPosterCardProps>(
           onBlur={() => {
             setIsFocused(false);
             forgetFocus();
+            onBlur?.();
           }}
           onPress={isCurrentlyFocusable ? handlePress : undefined}
           onLongPress={
@@ -228,7 +241,9 @@ const MediaPosterCardBase = React.forwardRef<View, MediaPosterCardProps>(
                     ? 0.96
                     : activeFocused
                       ? isTV
-                        ? 1.05
+                        ? tvExpanded
+                          ? 1.02
+                          : 1.14
                         : 1.04
                       : 1,
                 },
@@ -241,6 +256,15 @@ const MediaPosterCardBase = React.forwardRef<View, MediaPosterCardProps>(
               paddingBottom: selected ? 8 : 0,
               overflow: selected && !isTV ? 'hidden' : 'visible',
               zIndex: activeFocused ? 999 : 1,
+              ...(isTV && activeFocused
+                ? {
+                    shadowColor: '#FFFFFF',
+                    shadowOffset: {width: 0, height: 4},
+                    shadowOpacity: 0.45,
+                    shadowRadius: 12,
+                    elevation: 16,
+                  }
+                : null),
             };
           }}>
           {({focused}: any) => {
@@ -252,7 +276,7 @@ const MediaPosterCardBase = React.forwardRef<View, MediaPosterCardProps>(
                     backgroundColor: colors.surfaceContainerHigh,
                     borderRadius: activeBorderRadius,
                     overflow: 'hidden',
-                    width: selected ? width - 8 : width,
+                    width: selected ? cardDisplayWidth - 8 : cardDisplayWidth,
                     position: 'relative',
                     borderWidth: selected ? 2 : 0,
                     borderColor: selected ? colors.primary : 'transparent',
@@ -359,10 +383,17 @@ const MediaPosterCardBase = React.forwardRef<View, MediaPosterCardProps>(
                       // images at full resolution, which wastes memory and
                       // causes jank while scrolling on low-end phones and TVs.
                       resizeMethod="resize"
-                      style={{
-                        aspectRatio: activeAspectRatio,
-                        width: '100%',
-                      }}
+                      style={
+                        tvExpanded
+                          ? {
+                              height: Math.round(width / activeAspectRatio),
+                              width: '100%',
+                            }
+                          : {
+                              aspectRatio: activeAspectRatio,
+                              width: '100%',
+                            }
+                      }
                     />
                   ) : (
                     <View
@@ -391,7 +422,7 @@ const MediaPosterCardBase = React.forwardRef<View, MediaPosterCardProps>(
                         right: 0,
                         bottom: 0,
                         borderRadius: activeBorderRadius,
-                        borderWidth: 2.5,
+                        borderWidth: isTV ? 3 : 2.5,
                         borderColor: focusBorderColor,
                         zIndex: 10,
                       }}
@@ -405,8 +436,13 @@ const MediaPosterCardBase = React.forwardRef<View, MediaPosterCardProps>(
                   style={{
                     color: selected
                       ? colors.onPrimaryContainer
-                      : colors.onSurface,
-                    marginTop: selected ? 4 : 7,
+                      : isTV
+                        ? activeFocused
+                          ? '#FFFFFF'
+                          : '#A3A3A3'
+                        : colors.onSurface,
+                    fontWeight: isTV && activeFocused ? '700' : undefined,
+                    marginTop: selected ? 4 : isTV ? 8 : 7,
                     marginHorizontal: selected ? 4 : 0,
                   }}>
                   {title}

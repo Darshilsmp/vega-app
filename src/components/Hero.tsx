@@ -19,6 +19,7 @@ import {
   Image,
   Modal,
   Pressable,
+  UIManager,
   View,
   findNodeHandle,
   Keyboard,
@@ -65,6 +66,7 @@ interface HeroProps {
   isDrawerOpen: boolean;
   isVisible?: boolean;
   onOpenDrawer: () => void;
+  scrollToTopTrigger?: number;
 }
 
 const IMAGE_COLOR_FALLBACK = '#FFFFFF';
@@ -94,8 +96,8 @@ const extractHeroAccentColor = async (
   return accent ? mixHex(accent, '#FFFFFF', 0.72) : undefined;
 };
 
-const HERO_HEIGHT = 410;
-const HERO_CONTENT_BOTTOM = 22;
+const HERO_HEIGHT = isTV ? 345 : 410;
+const HERO_CONTENT_BOTTOM = isTV ? 26 : 22;
 const MIN_POSTER_HEIGHT = 110;
 
 const useAppActive = () => {
@@ -216,7 +218,7 @@ const HeroTopButton = React.forwardRef<
 );
 
 const Hero = memo(
-  ({isDrawerOpen, isVisible = true, onOpenDrawer}: HeroProps) => {
+  ({isDrawerOpen, isVisible = true, onOpenDrawer, scrollToTopTrigger = 0}: HeroProps) => {
     const colors = useM3Colors();
     const insets = useSafeAreaInsets();
     const [logoFailed, setLogoFailed] = useState(false);
@@ -273,6 +275,19 @@ const Hero = memo(
       updateWatchNowNode,
       isDrawerOpen,
     ]);
+
+    useEffect(() => {
+      if (!isTV || !scrollToTopTrigger) return;
+      const t = setTimeout(() => {
+        if (watchNowRef.current) {
+          const handle = findNodeHandle(watchNowRef.current);
+          if (handle) {
+            UIManager.dispatchViewManagerCommand(handle, 'requestTVFocus', []);
+          }
+        }
+      }, 150);
+      return () => clearTimeout(t);
+    }, [scrollToTopTrigger]);
 
     const provider = useBrowsingProvider();
     const heroes = useHeroStore(state => state.heroes);
@@ -549,9 +564,9 @@ const Hero = memo(
       <GestureDetector gesture={swipeGesture}>
         <View
           style={{
-            backgroundColor: colors.surfaceContainerLow,
-            borderBottomLeftRadius: 28,
-            borderBottomRightRadius: 28,
+            backgroundColor: isTV ? '#0A0A0A' : colors.surfaceContainerLow,
+            borderBottomLeftRadius: isTV ? 0 : 28,
+            borderBottomRightRadius: isTV ? 0 : 28,
             height: HERO_HEIGHT,
             overflow: 'hidden',
           }}>
@@ -596,12 +611,26 @@ const Hero = memo(
             colors={[
               'rgba(0,0,0,0.2)',
               'rgba(0,0,0,0.08)',
-              'rgba(0,0,0,0.72)',
-              colors.background,
+              'rgba(10,10,10,0.78)',
+              isTV ? '#0A0A0A' : colors.background,
             ]}
-            locations={[0, 0.28, 0.7, 1]}
+            locations={[0, 0.28, 0.72, 1]}
             style={{position: 'absolute', inset: 0}}
           />
+          {isTV ? (
+            <LinearGradient
+              colors={[
+                'rgba(10,10,10,0.92)',
+                'rgba(10,10,10,0.62)',
+                'rgba(10,10,10,0.12)',
+                'transparent',
+              ]}
+              locations={[0, 0.32, 0.65, 1]}
+              start={{x: 0, y: 0.5}}
+              end={{x: 1, y: 0.5}}
+              style={{position: 'absolute', inset: 0}}
+            />
+          ) : null}
           {showPoster ? (
             // The sharp poster sits over its blurred copy, between the top
             // buttons and the title block, never behind the text.
@@ -612,9 +641,9 @@ const Hero = memo(
                   alignItems: 'center',
                   justifyContent: 'center',
                   bottom: posterBottom,
-                  left: 0,
+                  left: isTV ? undefined : 0,
                   position: 'absolute',
-                  right: 0,
+                  right: isTV ? 48 : 0,
                   top: posterTop,
                 },
                 dragStyle,
@@ -690,17 +719,21 @@ const Hero = memo(
               setContentHeight(event.nativeEvent.layout.height)
             }
             style={{
-              alignItems: 'center',
+              alignItems: isTV ? 'flex-start' : 'center',
               bottom: HERO_CONTENT_BOTTOM,
-              left: 20,
+              left: isTV ? 32 : 20,
               position: 'absolute',
-              right: 20,
+              right: isTV ? 32 : 20,
             }}>
             {textReady ? (
               <Animated.View
                 key={hero?.link || 'empty'}
                 entering={FadeIn.duration(350)}
-                style={{alignItems: 'center', width: '100%'}}>
+                style={{
+                  alignItems: isTV ? 'flex-start' : 'center',
+                  maxWidth: isTV ? 500 : undefined,
+                  width: '100%',
+                }}>
                 {heroData?.logo && !logoFailed ? (
                   <Image
                     source={{uri: heroData.logo}}
@@ -708,19 +741,29 @@ const Hero = memo(
                     resizeMode="contain"
                     resizeMethod="resize"
                     style={
-                      posterLike
-                        ? {height: 60, width: 210}
-                        : {height: 94, width: 280}
+                      isTV
+                        ? {height: 82, width: 280}
+                        : posterLike
+                          ? {height: 60, width: 210}
+                          : {height: 94, width: 280}
                     }
                   />
                 ) : heroData?.title || hero?.title ? (
                   <AppText
                     numberOfLines={posterLike ? 1 : 2}
-                    role={posterLike ? 'titleLargeEmphasized' : 'headlineLarge'}
+                    role={
+                      isTV
+                        ? 'headlineLarge'
+                        : posterLike
+                          ? 'titleLargeEmphasized'
+                          : 'headlineLarge'
+                    }
                     style={{
                       color: '#FFFFFF',
-                      maxWidth: 300,
-                      textAlign: 'center',
+                      fontSize: isTV ? 32 : undefined,
+                      fontWeight: isTV ? '800' : undefined,
+                      maxWidth: isTV ? 480 : 300,
+                      textAlign: isTV ? 'left' : 'center',
                     }}>
                     {heroData?.title || hero?.title}
                   </AppText>
@@ -732,16 +775,20 @@ const Hero = memo(
                       flexDirection: 'row',
                       flexWrap: 'wrap',
                       gap: 8,
-                      justifyContent: 'center',
+                      justifyContent: isTV ? 'flex-start' : 'center',
                       marginTop: posterLike ? 6 : 10,
                     }}>
                     {genres.map((genre: string) => (
                       <View
                         key={genre}
                         style={{
-                          backgroundColor: 'rgba(32, 28, 28, 0.82)',
-                          borderColor: 'rgba(255,255,255,0.24)',
-                          borderRadius: 12,
+                          backgroundColor: isTV
+                            ? 'rgba(255, 255, 255, 0.14)'
+                            : 'rgba(32, 28, 28, 0.82)',
+                          borderColor: isTV
+                            ? 'rgba(255,255,255,0.2)'
+                            : 'rgba(255,255,255,0.24)',
+                          borderRadius: isTV ? 6 : 12,
                           borderWidth: 1,
                           paddingHorizontal: posterLike ? 8 : 10,
                           paddingVertical: posterLike ? 3 : 6,
@@ -767,30 +814,110 @@ const Hero = memo(
                 alignItems: 'center',
                 flexDirection: 'row',
                 gap: 12,
-                justifyContent: 'center',
+                justifyContent: isTV ? 'flex-start' : 'center',
                 marginTop: posterLike ? 10 : 14,
                 width: '100%',
               }}>
-              <Button
-                ref={watchNowRef}
-                onLayout={updateWatchNowNode}
-                variant="filled"
-                containerColor={searchButtonColor}
-                contentColor={getReadableContentColor(searchButtonColor)}
-                nextFocusUp={topFocusNode}
-                onPress={openDetails}>
-                Watch now
-              </Button>
-              {showHeroLibraryButton && (
-                <HeroTopButton
-                  filled
-                  icon={inLibrary ? 'check' : 'plus'}
-                  iconColor="#FFFFFF"
-                  label={inLibrary ? 'Saved to Library' : 'Add to Library'}
-                  onPress={toggleLibrary}
-                  nextFocusLeft={watchNowNode}
-                  nextFocusUp={topFocusNode}
-                />
+              {isTV ? (
+                <>
+                  <TVFocusable
+                    ref={watchNowRef}
+                    onLayout={updateWatchNowNode}
+                    accessibilityRole="button"
+                    accessibilityLabel="Play"
+                    nextFocusUp={topFocusNode}
+                    onPress={openDetails}
+                    borderRadius={6}
+                    focusScale={1.08}
+                    focusBorderColor="#E50914"
+                    style={{
+                      alignItems: 'center',
+                      backgroundColor: '#FFFFFF',
+                      borderRadius: 6,
+                      flexDirection: 'row',
+                      gap: 8,
+                      height: 44,
+                      justifyContent: 'center',
+                      paddingHorizontal: 22,
+                    }}>
+                    <MaterialCommunityIcons
+                      name="play"
+                      size={24}
+                      color="#000000"
+                    />
+                    <AppText
+                      role="labelLargeEmphasized"
+                      style={{
+                        color: '#000000',
+                        fontSize: 16,
+                        fontWeight: '700',
+                      }}>
+                      Play
+                    </AppText>
+                  </TVFocusable>
+                  {showHeroLibraryButton && (
+                    <TVFocusable
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        inLibrary ? 'Saved to My List' : 'Add to My List'
+                      }
+                      onPress={toggleLibrary}
+                      nextFocusLeft={watchNowNode}
+                      nextFocusUp={topFocusNode}
+                      borderRadius={6}
+                      focusScale={1.08}
+                      focusBorderColor="#FFFFFF"
+                      style={{
+                        alignItems: 'center',
+                        backgroundColor: 'rgba(109, 109, 110, 0.72)',
+                        borderRadius: 6,
+                        flexDirection: 'row',
+                        gap: 8,
+                        height: 44,
+                        justifyContent: 'center',
+                        paddingHorizontal: 18,
+                      }}>
+                      <MaterialCommunityIcons
+                        name={inLibrary ? 'check' : 'plus'}
+                        size={22}
+                        color="#FFFFFF"
+                      />
+                      <AppText
+                        role="labelLargeEmphasized"
+                        style={{
+                          color: '#FFFFFF',
+                          fontSize: 15,
+                          fontWeight: '600',
+                        }}>
+                        {inLibrary ? 'My List' : 'My List'}
+                      </AppText>
+                    </TVFocusable>
+                  )}
+                </>
+              ) : (
+                <>
+                  <Button
+                    ref={watchNowRef}
+                    onLayout={updateWatchNowNode}
+                    variant="filled"
+                    containerColor={searchButtonColor}
+                    contentColor={getReadableContentColor(searchButtonColor)}
+                    nextFocusUp={topFocusNode}
+                    onPress={openDetails}>
+                    Watch now
+                  </Button>
+                  {showHeroLibraryButton && (
+                    <HeroTopButton
+                      filled
+                      icon={inLibrary ? 'check' : 'plus'}
+                      iconColor="#FFFFFF"
+                      label={inLibrary ? 'Saved to Library' : 'Add to Library'}
+                      onPress={toggleLibrary}
+                      nextFocusLeft={watchNowNode}
+                      nextFocusUp={topFocusNode}
+                    />
+                  )}
+                </>
               )}
             </View>
           </Animated.View>

@@ -5,7 +5,7 @@ import {
   beginUIInteraction,
   endUIInteraction,
 } from '../../lib/performance/idleWork';
-import {RefreshControl, ScrollView, View, Modal, Pressable} from 'react-native';
+import {BackHandler, RefreshControl, ScrollView, View, Modal, Pressable} from 'react-native';
 import {FlashList} from '@shopify/flash-list';
 import Slider from '../../components/Slider';
 import {useBrowsingProvider, useVisibleInstalledProviders} from '../../lib/hooks/useVisibleProviders';
@@ -35,8 +35,10 @@ import {useM3Colors} from '../../theme/M3PaletteContext';
 import ContinueWatching from '../../components/ContinueWatching';
 import StatusBarScrim from '../../components/ui/StatusBarScrim';
 import {isTV} from '../../lib/tv/constants';
+import {TVFocusable} from '../../components/tv';
 import useNavigationPreferencesStore from '../../lib/zustand/navigationPreferencesStore';
 import {useFloatingTabBarInset} from '../../components/navigation/FloatingTabBarInsetContext';
+import {focusTVTopBar, registerTVProviderDrawerOpener} from '../../components/navigation/StreamingTabBar';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'Home'>;
 
@@ -74,6 +76,10 @@ const Home = ({}: Props) => {
   const [manualRefreshing, setManualRefreshing] = useState(false);
   const [isAtTop, setIsAtTop] = useState(true);
   const [heroVisible, setHeroVisible] = useState(true);
+  const [exitModalVisible, setExitModalVisible] = useState(false);
+  const [scrollToTopTrigger, setScrollToTopTrigger] = useState(0);
+  const flashListRef = React.useRef<any>(null);
+  const scrollOffsetRef = React.useRef(0);
   const showContinueWatching = useNavigationPreferencesStore(
     state => state.showContinueWatching,
   );
@@ -132,6 +138,7 @@ const Home = ({}: Props) => {
   // Memoized scroll handler
   const handleScroll = useCallback((event: any) => {
     const offsetY = event.nativeEvent?.contentOffset?.y ?? 0;
+    scrollOffsetRef.current = offsetY;
     setStatusBarScrimVisible(offsetY > 12);
     setIsAtTop(offsetY <= 0);
     setHeroVisible(offsetY < 410);
@@ -152,6 +159,26 @@ const Home = ({}: Props) => {
       return scheduleWhenIdle(() => syncFromSharedFolder());
     }, []),
   );
+
+  useEffect(() => {
+    if (!isTV || !isFocused) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (isDrawerOpen) {
+        setIsDrawerOpen(false);
+        return true;
+      }
+      if (exitModalVisible) {
+        setExitModalVisible(false);
+        return true;
+      }
+      if (scrollOffsetRef.current > 40) {
+        flashListRef.current?.scrollToOffset({offset: 0, animated: true});
+      }
+      focusTVTopBar();
+      return true;
+    });
+    return () => sub.remove();
+  }, [isFocused, isDrawerOpen, exitModalVisible]);
 
   // Optimized refresh handler
   // Promise chain instead of try/finally: React Compiler skips any component
@@ -250,6 +277,15 @@ const Home = ({}: Props) => {
     setIsDrawerOpen(true);
   }, [disableDrawer]);
   const closeDrawer = useCallback(() => setIsDrawerOpen(false), []);
+
+  useEffect(() => {
+    if (!isTV) return;
+    registerTVProviderDrawerOpener(() => {
+      setDrawerSceneActive(true);
+      setIsDrawerOpen(true);
+    });
+    return () => registerTVProviderDrawerOpener(null);
+  }, []);
   const acknowledgeNativeClose = useCallback(() => {
     // The library already animates overlay/gesture closes on the UI thread.
     // Commit controlled state in finishDrawerTransition, after that slide.
@@ -329,6 +365,7 @@ const Home = ({}: Props) => {
             <StatusBar style="light" />
 
             <FlashList
+              ref={flashListRef}
               scrollEnabled={!holdPreviewActive}
               data={staged.rows}
               onViewableItemsChanged={staged.onViewableItemsChanged}
@@ -344,7 +381,7 @@ const Home = ({}: Props) => {
               onScroll={handleScroll}
               scrollEventThrottle={16}
               showsVerticalScrollIndicator={false}
-              style={{backgroundColor: colors.background}}
+              style={{backgroundColor: isTV ? '#000000' : colors.background}}
               contentContainerStyle={{paddingBottom: isTV ? 120 : 32 + floatingTabBarInset}}
               refreshControl={
                 <RefreshControl
@@ -362,6 +399,7 @@ const Home = ({}: Props) => {
                     isDrawerOpen={isTV ? isDrawerOpen : drawerSceneActive}
                     isVisible={heroVisible}
                     onOpenDrawer={openDrawer}
+                    scrollToTopTrigger={scrollToTopTrigger}
                   />
                   {showContinueWatching && <ContinueWatching />}
                 </>
@@ -401,6 +439,94 @@ const Home = ({}: Props) => {
                   onPress={() => setIsDrawerOpen(false)}
                   focusable={false}
                 />
+              </View>
+            </Modal>
+          ) : null}
+          {isTV && exitModalVisible ? (
+            <Modal
+              transparent
+              visible={exitModalVisible}
+              animationType="fade"
+              statusBarTranslucent
+              onRequestClose={() => setExitModalVisible(false)}>
+              <View
+                style={{
+                  flex: 1,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: 'rgba(0, 0, 0, 0.78)',
+                }}>
+                <View
+                  style={{
+                    width: 380,
+                    backgroundColor: '#141414',
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: 'rgba(255, 255, 255, 0.14)',
+                    padding: 24,
+                  }}>
+                  <AppText
+                    role="titleLargeEmphasized"
+                    style={{color: '#FFFFFF', fontSize: 22, fontWeight: '700'}}>
+                    Exit Vega?
+                  </AppText>
+                  <AppText
+                    role="bodyMedium"
+                    style={{color: '#B3B3B3', marginTop: 8, fontSize: 14}}>
+                    Are you sure you want to exit the app?
+                  </AppText>
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      justifyContent: 'flex-end',
+                      gap: 12,
+                      marginTop: 24,
+                    }}>
+                    <TVFocusable
+                      hasTVPreferredFocus={true}
+                      accessibilityRole="button"
+                      accessibilityLabel="Cancel"
+                      onPress={() => setExitModalVisible(false)}
+                      borderRadius={6}
+                      focusScale={1.06}
+                      focusBorderColor="#FFFFFF"
+                      style={{
+                        paddingHorizontal: 20,
+                        height: 42,
+                        borderRadius: 6,
+                        backgroundColor: 'rgba(255, 255, 255, 0.14)',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}>
+                      <AppText
+                        role="labelLargeEmphasized"
+                        style={{color: '#FFFFFF', fontWeight: '600'}}>
+                        Cancel
+                      </AppText>
+                    </TVFocusable>
+                    <TVFocusable
+                      accessibilityRole="button"
+                      accessibilityLabel="Exit"
+                      onPress={() => BackHandler.exitApp()}
+                      borderRadius={6}
+                      focusScale={1.06}
+                      focusBorderColor="#FFFFFF"
+                      style={{
+                        paddingHorizontal: 22,
+                        height: 42,
+                        borderRadius: 6,
+                        backgroundColor: '#E50914',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}>
+                      <AppText
+                        role="labelLargeEmphasized"
+                        style={{color: '#FFFFFF', fontWeight: '700'}}>
+                        Exit
+                      </AppText>
+                    </TVFocusable>
+                  </View>
+                </View>
               </View>
             </Modal>
           ) : null}

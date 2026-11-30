@@ -326,7 +326,7 @@ export const openDownloadsScreen = (): void => {
     return;
   }
   pendingDownloadsNavigation = false;
-  if (settingsStorage.hideDownloadsTab()) {
+  if (isTV || settingsStorage.hideDownloadsTab()) {
     navigationRef.navigate('TabStack', {
       screen: 'SettingsStack',
       params: {screen: 'DownloadsStack'},
@@ -655,7 +655,11 @@ function TabStack() {
     () => ({
       animation: isTV ? ('shift' as const) : ('fade' as const),
       popToTopOnBlur: false,
-      tabBarPosition: isLargeScreen ? ('left' as const) : ('bottom' as const),
+      tabBarPosition: isTV
+        ? ('top' as const)
+        : isLargeScreen
+          ? ('left' as const)
+          : ('bottom' as const),
       headerShown: false,
       freezeOnBlur: true,
       tabBarHideOnKeyboard: true,
@@ -719,7 +723,7 @@ function TabStack() {
         component={WatchListStackScreen}
         options={watchListTabOptions}
       />
-      {!hideDownloadsTab && (
+      {!isTV && !hideDownloadsTab && (
         <Tab.Screen
           name="DownloadsStack"
           component={DownloadsStackScreen}

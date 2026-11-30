@@ -42,7 +42,7 @@ const saveRowOffset = (key: string, offset: number) => {
   if (rowOffsets.size > 120) rowOffsets.delete(rowOffsets.keys().next().value!);
 };
 
-const SliderSeparator = () => <View style={{width: 14}} />;
+const SliderSeparator = () => <View style={{width: isTV ? 16 : 14}} />;
 
 // One memoized cell per post, so the press handler stays stable and
 // MediaPosterCard skips re-rendering when the list re-renders.
@@ -51,12 +51,16 @@ const SliderPosterItem = memo(
     item,
     enableHoldPreview,
     onPressItem,
+    onFocusItem,
+    onBlurItem,
     onPreviewStart,
     onPreviewRelease,
   }: {
     item: Post;
     enableHoldPreview: boolean;
     onPressItem: (item: Post) => void;
+    onFocusItem?: (item: Post) => void;
+    onBlurItem?: (item: Post) => void;
     onPreviewStart: (item: Post, preview: ResolvedPostPreview) => number;
     onPreviewRelease: (sessionId: number) => void;
   }) => {
@@ -106,6 +110,8 @@ const SliderPosterItem = memo(
         borderRadius={item.borderRadius}
         cornerTag={item.cornerTag || item.tag}
         onPress={handlePress}
+        onFocus={onFocusItem ? () => onFocusItem(item) : undefined}
+        onBlur={onBlurItem ? () => onBlurItem(item) : undefined}
         onLongPress={preview ? handleLongPress : undefined}
         onTouchRelease={preview ? handleTouchRelease : undefined}
       />
@@ -149,6 +155,7 @@ const Slider = ({
   const navigation =
     useNavigation<NativeStackNavigationProp<HomeStackParamList>>();
   const [isSelected, setSelected] = React.useState('');
+  const [focusedPost, setFocusedPost] = React.useState<Post | null>(null);
   const listRef = useRef<FlatList<Post>>(null);
   const holdPreviewActive = useTitlePreviewStore(
     state => enableHoldPreview && state.activePreview?.dismissOnRelease === true,
@@ -247,6 +254,8 @@ const Slider = ({
         item={item}
         enableHoldPreview={holdPreviewEnabled}
         onPressItem={handleItemPress}
+        onFocusItem={isTV ? setFocusedPost : undefined}
+        onBlurItem={isTV ? (blurItem => setFocusedPost(prev => (prev?.link === blurItem.link ? null : prev))) : undefined}
         onPreviewStart={handlePreviewStart}
         onPreviewRelease={handlePreviewRelease}
       />
@@ -271,19 +280,26 @@ const Slider = ({
   return (
     <TVFocusGuide
       autoFocus={false}
-      style={{gap: 14, marginTop: 28, overflow: 'visible'}}>
+      style={{
+        gap: isTV ? 8 : 14,
+        marginTop: isTV ? 18 : 28,
+        overflow: 'visible',
+      }}>
       <View
         style={{
           alignItems: 'center',
           flexDirection: 'row',
           justifyContent: 'space-between',
-          paddingHorizontal: 20,
+          paddingHorizontal: isTV ? 28 : 20,
         }}>
         <AppText
           role="titleLargeEmphasized"
           style={{
-            color: colors.onBackground,
+            color: isTV ? '#FFFFFF' : colors.onBackground,
             flex: 1,
+            fontSize: isTV ? 20 : undefined,
+            fontWeight: isTV ? '700' : undefined,
+            letterSpacing: isTV ? 0.3 : undefined,
             marginRight: 12,
             minWidth: 0,
           }}
@@ -374,8 +390,8 @@ const Slider = ({
           horizontal
           style={{overflow: 'visible'}}
           contentContainerStyle={{
-            paddingVertical: 12,
-            paddingHorizontal: 20,
+            paddingVertical: isTV ? 16 : 12,
+            paddingHorizontal: isTV ? 28 : 20,
             overflow: 'visible',
           }}
           ItemSeparatorComponent={SliderSeparator}
@@ -456,6 +472,24 @@ const Slider = ({
           }
         />
       )}
+      {isTV && focusedPost ? (
+        <View style={{paddingHorizontal: 28, paddingTop: 2}}>
+          <AppText
+            role="titleMediumEmphasized"
+            numberOfLines={1}
+            style={{color: '#FFFFFF', fontSize: 15, fontWeight: '700'}}>
+            {focusedPost.title}
+          </AppText>
+          {focusedPost.tag || focusedPost.cornerTag ? (
+            <AppText
+              role="bodySmall"
+              numberOfLines={1}
+              style={{color: '#B3B3B3', fontSize: 12, marginTop: 2}}>
+              {focusedPost.tag || focusedPost.cornerTag}
+            </AppText>
+          ) : null}
+        </View>
+      ) : null}
     </TVFocusGuide>
   );
 };
